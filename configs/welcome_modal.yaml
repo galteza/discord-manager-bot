@@ -1,0 +1,37 @@
+type: 9
+data:
+  custom_id: verification_modal
+  title: Welcome to GDGOC NagoyaU! 
+  components:
+    - type: 1
+      components:
+        - type: 4
+          custom_id: user_name
+          style: 1
+          label: Full Name · 氏名
+          placeholder: "e.g., Meidai Taro m 太郎"
+          required: true
+    - type: 1
+      components:
+        - type: 4
+          custom_id: user_affiliation
+          style: 1
+          label: University, Department & Year / Affiliation ・ 所属/学年
+          placeholder: "e.g., Nagoya Univeristy, B4, Mechanical Engineering"
+          required: true
+    - type: 1
+      components:
+        - type: 4
+          custom_id: user_tech_profile
+          style: 1
+          label: GitHub Username / Google Dev Profile
+          placeholder: "e.g., github_username (Optional)"
+          required: false
+    - type: 1
+      components:
+        - type: 4
+          custom_id: user_interests
+          style: 2
+          label: What tech or skills are you interested in? · 興味のある技術
+          placeholder: "e.g., I want to learn Next.js, explore Machine Learning, or build mobile apps!"
+          required: true
