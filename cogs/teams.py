@@ -1,37 +1,16 @@
 import discord
 from discord.ext import commands
 import os
-import yaml
-from pathlib import Path
+from supabase import create_client, Client
 
-# ==== YAML LOADER PARAMETERS + FUNCTIONS ====
-
-current_dir = Path(__file__).resolve().parent
-DATA_FILE = current_dir.parent / "configs" / "teams.yaml"
-
-def load_data():
-    if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            # safe_load is standard for loading data safely
-            return yaml.safe_load(f) or {}
-    return {}
-
-def save_data(data):
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
-        # allow_unicode=True ensures Japanese text is saved nicely, not as raw hex codes
-        yaml.safe_dump(data, f, default_flow_style=False, allow_unicode=True)
-
-# ==== TEAM BUILDER CODE ====
+# Initialize the persistent cloud client using environment tokens
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 class BuildTeam(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.data = load_data()
-    
-    def get_guild_data(self, guild_id):
-        if str(guild_id) not in self.data:
-            self.data[str(guild_id)] = {}
-        return self.data[str(guild_id)]
 
     @commands.command(name="setup_team")
     @commands.has_permissions(administrator=True)
@@ -88,65 +67,67 @@ class BuildTeam(commands.Cog):
         msg = await ctx.send(embed=embed)
         await msg.add_reaction("✅")
 
-        # 5. UPDATE PERSISTENT STATE STORAGE (YAML)
-        self.get_guild_data(guild_id)
-        self.data[str(guild_id)][str(msg.id)] = {
-            "team_name": team_role,
-            "description": desc,
-            "role_id": role.id,
-            "category_id": category.id
-        }
-        save_data(self.data)
+        # 5. UPDATE PERSISTENT CLOUD DATA STORAGE (SUPABASE)
+        try:
+            supabase.table("discord_teams").insert({
+                "message_id": str(msg.id),
+                "guild_id": str(guild_id),
+                "team_name": team_role,
+                "role_id": role.id,
+                "category_id": category.id
+            }).execute()
+            print(f"✅ Securely backed up team '{team_role}' tracking data to Supabase database.")
+        except Exception as e:
+            print(f"🚨 CLOUD SAVE FAILURE: Failed to push tracking data to Supabase: {e}")
+            await ctx.send(f"⚠️ Warning: Team created but database sync failed: {e}", delete_after=10)
 
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, payload):
-        guild_id = payload.guild_id
-        message_id = payload.message_id
-        guild = self.bot.get_guild(guild_id)
+        if payload.user_id == self.bot.user.id:
+            return  # Ignore the bot's own reaction setup marker
 
-        if (str(guild_id) not in self.data or str(message_id) not in self.data[str(guild_id)]):
-            return
-        
-        member = guild.get_member(payload.user_id) or await guild.fetch_member(payload.user_id)
-        if member.bot:
-            return
-
-        if str(payload.emoji) == "✅":
-            stored_team = self.data[str(guild_id)][str(payload.message_id)]
-            role_id = stored_team.get("role_id")
+        # Query database to check if this message is an active tracking panel
+        try:
+            response = supabase.table("discord_teams").select("*").eq("message_id", str(payload.message_id)).execute()
             
-            if role_id:
-                role = guild.get_role(role_id)
-            else:
-                role = discord.utils.get(guild.roles, name=stored_team["team_name"])
+            # If no data matches, this is just a normal chat message reaction. Ignore it.
+            if not response.data:
+                return
                 
-            if role:
-                await member.add_roles(role)
+            stored_team = response.data[0]
+            guild = self.bot.get_guild(payload.guild_id)
+            member = guild.get_member(payload.user_id) or await guild.fetch_member(payload.user_id)
+
+            if str(payload.emoji) == "✅" and not member.bot:
+                role = guild.get_role(stored_team["role_id"])
+                if role:
+                    await member.add_roles(role)
+                    print(f"➕ Assigned team role to {member.display_name} via Supabase tracking record.")
+        except Exception as e:
+            print(f"🚨 ERROR in on_raw_reaction_add db lookup: {e}")
+
 
     @commands.Cog.listener()
     async def on_raw_reaction_remove(self, payload):
-        guild_id = payload.guild_id
-        guild = self.bot.get_guild(guild_id)
-
-        if (str(guild_id) not in self.data or str(payload.message_id) not in self.data[str(guild_id)]):
-            return
-        
-        member = guild.get_member(payload.user_id) or await guild.fetch_member(payload.user_id)
-        if member.bot:
-            return
-        
-        if str(payload.emoji) == "✅":
-            stored_team = self.data[str(guild_id)][str(payload.message_id)]
-            role_id = stored_team.get("role_id")
+        # Query database to check if this message is an active tracking panel
+        try:
+            response = supabase.table("discord_teams").select("*").eq("message_id", str(payload.message_id)).execute()
             
-            if role_id:
-                role = guild.get_role(role_id)
-            else:
-                role = discord.utils.get(guild.roles, name=stored_team["team_name"])
+            if not response.data:
+                return
                 
-            if role and role in member.roles:
-                await member.remove_roles(role)
-        
+            stored_team = response.data[0]
+            guild = self.bot.get_guild(payload.guild_id)
+            member = guild.get_member(payload.user_id) or await guild.fetch_member(payload.user_id)
+
+            if str(payload.emoji) == "✅" and not member.bot:
+                role = guild.get_role(stored_team["role_id"])
+                if role and role in member.roles:
+                    await member.remove_roles(role)
+                    print(f"➖ Removed team role from {member.display_name} via Supabase tracking record.")
+        except Exception as e:
+            print(f"🚨 ERROR in on_raw_reaction_remove db lookup: {e}")
+
 async def setup(bot):
     await bot.add_cog(BuildTeam(bot))
