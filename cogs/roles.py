@@ -160,10 +160,9 @@ class RoleAssignmentView(discord.ui.View):
     """Container holding all three dropdown menus together"""
     def __init__(self, uni_mapping: dict, tech_mapping: dict, interest_mapping: dict):
         super().__init__(timeout=None)
-        # Adds rows sequentially in the UI layout
         self.add_item(UniRoleSelect(uni_mapping))
-        self.add_item(TechRoleSelect(tech_mapping))       # From previous code block
-        self.add_item(InterestRoleSelect(interest_mapping)) # From previous code block
+        self.add_item(TechRoleSelect(tech_mapping))
+        self.add_item(InterestRoleSelect(interest_mapping))
 
 
 # Update your master Cog to include the university tracking system variables
@@ -171,36 +170,34 @@ class RoleAssignmentCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         
-        # ⚠️ Replace these with your real Server Role IDs for each university tag!
         self.UNI_ROLES = {
-            "meidai": 111122223333444455,
-            "meikoudai": 222233334444555566,
-            "nanzan": 333344445555666677,
-            "meijo": 444455556666777788,
-            "chukyo": 544455556666777788,
-            "other_nagoya": 555566667777888899,
-            "outside_nagoya": 666677778888999900
+            "meidai": 1516735651272458270,
+            "meikoudai": 1516735711234232380,
+            "nanzan": 1516735898388136027,
+            "meijo": 1516735950913273928,
+            "chukyo": 1516736011009265787,
+            "other_nagoya": 1516736068723150968,
+            "outside_nagoya": 1516736111425228800
         }
         self.TECH_ROLES = {
-            "ai_ml": 111111111111111111,
-            "web_dev": 222222222222222222,
-            "mobile_dev": 333333333333333333,
-            "cloud": 444444444444444444
+            "ai_ml": 1516736291201482874,
+            "web_dev": 1516736327146541177,
+            "mobile_dev": 1516736357861429268,
+            "cloud": 1516736399263666256
         }
         self.INTEREST_ROLES = {
-            "ui_ux": 555555555555555555,
-            "comp_prog": 666666666666666666,
-            "hackathons": 777777777777777777
+            "ui_ux": 1516736682550886524,
+            "comp_prog": 1516736789602369556,
+            "hackathons": 1516736824213766236
         }
 
     @commands.Cog.listener()
     async def on_ready(self):
         # Update the boot loader persistence hook
         self.bot.add_view(RoleAssignmentView(self.UNI_ROLES, self.TECH_ROLES, self.INTEREST_ROLES))
-        print("Bilingual Multi-Dropdown System Ready!")
+        print("Multi-Dropdown System Ready!")
 
     @commands.command(name="setup_roles")
-    @commands.has_permissions(administrator=True)
     async def setup_roles(self, ctx):
         embed = discord.Embed(
             title="Setup Your Profile / プロフィール設定 🚀",
@@ -209,7 +206,7 @@ class RoleAssignmentCog(commands.Cog):
                 "tech stacks, and community interests below. This unlocks relevant channels!\n\n"
                 "所属大学、興味のある技術分野、活動内容を選択してください。対応するチャンネルが解放されます！"
             ),
-            color=discord.Color.google_red() # Cycles branding color neatly
+            color=discord.Color.red() # Cycles branding color neatly
         )
         
         view = RoleAssignmentView(self.UNI_ROLES, self.TECH_ROLES, self.INTEREST_ROLES)

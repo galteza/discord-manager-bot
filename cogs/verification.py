@@ -1,6 +1,7 @@
 import discord
 from discord.ext import commands
 import yaml
+import traceback
 
 from pathlib import Path
 
@@ -94,31 +95,41 @@ class AdminReviewView(discord.ui.View):
 
 
 class VerificationModal(discord.ui.Modal):
-    """The primary onboarding application form parsed directly from your YAML structure."""
+    """The primary onboarding application form parsed directly from the YAML."""
     def __init__(self, cog):
         # Read parameters out of your clean YAML spec
         
-        current_dir = Path(__file__).resolve().parent
-        welmodal_path = current_dir.parent / "configs" / "welcome_modal.yaml"
+        try:
 
-        with open(welmodal_path, "r") as f:
-            config = yaml.safe_load(f)
+            current_dir = Path(__file__).resolve().parent
+            welmodal_path = current_dir.parent / "configs" / "welcome_modal.yaml"
 
-        super().__init__(title=config['data']['title'], custom_id=config['data']['custom_id'])
-        self.cog = cog
+            with open(welmodal_path, "r") as f:
+                config = yaml.safe_load(f)
 
-        self.inputs = {}
-        for row in config['data']['components']:
-            component_data = row['components'][0]
-            field = discord.ui.TextInput(
-                label=component_data['label'],
-                style=discord.TextStyle.short if component_data['style'] == 1 else discord.TextStyle.paragraph,
-                placeholder=component_data['placeholder'],
-                required=component_data['required'],
-                custom_id=component_data['custom_id']
-            )
-            self.inputs[component_data['custom_id']] = field
-            self.add_item(field)
+            super().__init__(title=config['data']['title'], custom_id=config['data']['custom_id'])
+            self.cog = cog
+
+            self.inputs = {}
+            for row in config['data']['components']:
+                component_data = row['components'][0]
+                field = discord.ui.TextInput(
+                    label=component_data['label'],
+                    style=discord.TextStyle.short if component_data['style'] == 1 else discord.TextStyle.paragraph,
+                    placeholder=component_data['placeholder'],
+                    required=component_data['required'],
+                    custom_id=component_data['custom_id']
+                )
+                self.inputs[component_data['custom_id']] = field
+                self.add_item(field)
+
+        except Exception as e:
+            print(f"🚨 MODAL BUILD FAILED: {e}")
+            traceback.print_exc() # Prints the exact line number of the crash
+            
+            # Fallback so it doesn't just say "Interaction Failed"
+            super().__init__(title="Error loading form", custom_id="error_modal")
+            self.add_item(discord.ui.TextInput(label="Error", default=str(e)[:100]))
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.send_message("Thank you! Your application has been submitted for review.", ephemeral=True)
@@ -141,6 +152,15 @@ class VerificationModal(discord.ui.Modal):
         view = AdminReviewView(interaction.user, self.cog.ROLE_UNVERIFIED_ID, self.cog.ROLE_UNINTRODUCED_ID)
         await admin_channel.send(embed=embed, view=view)
 
+# class SetupView(discord.ui.View):
+#     """The static persistent button sitting in the public gatekeeping channel."""
+#     def __init__(self, cog):
+#         super().__init__(timeout=None)
+#         self.cog = cog
+
+#     @discord.ui.button(label="Apply for Access / 登録申請", style=discord.ButtonStyle.blurple, custom_id="trigger_apply")
+#     async def apply_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+#         await interaction.response.send_modal(VerificationModal(self.cog))
 
 class SetupView(discord.ui.View):
     """The static persistent button sitting in the public gatekeeping channel."""
@@ -148,20 +168,34 @@ class SetupView(discord.ui.View):
         super().__init__(timeout=None)
         self.cog = cog
 
+    # THIS CATCHES SILENT BUTTON CRASHES
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item):
+        print(f"\n🚨 BUTTON CRASHED 🚨")
+        print(f"Item: {item.custom_id}")
+        print(f"Error: {error}")
+        import traceback
+        traceback.print_exc()
+
     @discord.ui.button(label="Apply for Access / 登録申請", style=discord.ButtonStyle.blurple, custom_id="trigger_apply")
     async def apply_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(VerificationModal(self.cog))
-
+        print("\n🔘 BUTTON CLICKED! Attempting to build and send Modal...")
+        
+        # Build the modal
+        modal = VerificationModal(self.cog)
+        
+        print("✅ Modal built in memory. Sending to Discord...")
+        # Send it to the user
+        await interaction.response.send_modal(modal)
+        print("🚀 Modal sent successfully!")
 
 class VerificationCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         
-        # ⚠️ Replace these target IDs with your actual channel and role configuration IDs!
-        self.ADMIN_CHANNEL_ID = 123456789012345678  # Leader review dashboard channel
-        self.ROLE_UNVERIFIED_ID = 234567890123456789
-        self.ROLE_UNINTRODUCED_ID = 345678901234567890
-        self.INTRO_CHANNEL_ID = 456789012345678901
+        self.ADMIN_CHANNEL_ID = 1516271158847209615  # Leader review dashboard channel
+        self.ROLE_UNVERIFIED_ID = 1516783694382108792
+        self.ROLE_UNINTRODUCED_ID = 1516739400518729808
+        self.INTRO_CHANNEL_ID = 1489851280510943305 # changed
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -180,12 +214,10 @@ class VerificationCog(commands.Cog):
                 "to submit a quick verification application for our core leadership team to review.\n\n"
                 "GDGOD NagoyaU へようこそ！サーバーに参加するには、下のボタンから申請を行ってください。"
             ),
-            color=discord.Color.google_blue() # Or default blue
+            color=discord.Color.blue() # Or default blue
         )
         await ctx.send(embed=embed, view=SetupView(self))
 
-    # ⚠️ Add this extra ID config to your __init__ inside VerificationCog
-    # self.INTRO_CHANNEL_ID = 456789012345678901  # Your public #introductions channel
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
@@ -235,6 +267,26 @@ class VerificationCog(commands.Cog):
                     
                 except discord.Forbidden:
                     print(f"Error: Bot lacks permissions to manage roles for {member.display_name}")
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member: discord.Member):
+        """Triggers instantly the millisecond a user connects to the server."""
+        print(f"📥 {member.display_name} has joined the guild. Auto-assigning role...")
+        
+        guild = member.guild
+        unverified_role = guild.get_role(self.ROLE_UNVERIFIED_ID)
+        
+        if unverified_role:
+            try:
+                # Instantly assign the role
+                await member.add_roles(unverified_role)
+                print(f"✅ Successfully assigned Unverified role to {member.display_name}")
+            except discord.Forbidden:
+                print(f"❌ PERMISSION ERROR: The bot cannot assign roles. Check hierarchy!")
+            except discord.HTTPException as e:
+                print(f"🚨 Network/API failed during auto-role: {e}")
+        else:
+            print(f"❌ ERROR: Could not find a role with ID {self.ROLE_UNVERIFIED_ID} in this server.")
 
 async def setup(bot):
     await bot.add_cog(VerificationCog(bot))

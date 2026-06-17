@@ -1,12 +1,10 @@
 import discord
 from discord.ext import commands
 import os
-import yaml  # Swapped json for yaml
+import yaml
 from pathlib import Path
 
 # ==== YAML LOADER PARAMETERS + FUNCTIONS ====
-
-
 
 current_dir = Path(__file__).resolve().parent
 DATA_FILE = current_dir.parent / "configs" / "teams.yaml"
@@ -35,7 +33,7 @@ class BuildTeam(commands.Cog):
             self.data[str(guild_id)] = {}
         return self.data[str(guild_id)]
 
-    @commands.command()
+    @commands.command(name="setup_team")
     @commands.has_permissions(administrator=True)
     async def setup_team(self, ctx, team_role: str, desc: str = None):
         """
@@ -70,9 +68,9 @@ class BuildTeam(commands.Cog):
         category_name = f"👥 {team_role}"
         category = await guild.create_category(name=category_name, overwrites=overwrites)
 
-        await guild.create_text_channel(name="📢-announcements", category=category)
-        await guild.create_text_channel(name="💬-general-chat", category=category)
-        await guild.create_voice_channel(name="🔊-voice-hq", category=category)
+        await guild.create_text_channel(name="📢announcements", category=category)
+        await guild.create_text_channel(name="💬general-chat", category=category)
+        await guild.create_voice_channel(name="🔊voice-hq", category=category)
 
         # 4. POST INTERACTIVE JOIN EMBED PANEL
         embed = discord.Embed(
@@ -84,7 +82,7 @@ class BuildTeam(commands.Cog):
                 "Doing so automatically grants you the role and unlocks the private workspace category channels.\n\n"
                 "✅をタップするとチームのロールが付与され、専用のプライベートカテゴリーが解放されます！"
             ),
-            color=discord.Color.google_blue()
+            color=discord.Color.yellow()
         )
         
         msg = await ctx.send(embed=embed)
