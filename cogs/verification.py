@@ -76,8 +76,8 @@ class AdminReviewView(discord.ui.View):
         # Shift roles on the target applicant
         if unverified_role in self.applicant.roles:
             await self.applicant.remove_roles(unverified_role)
-        if unintroduced_role not in self.applicant.roles:
-            await self.applicant.add_roles(unintroduced_role)
+        # if unintroduced_role not in self.applicant.roles:
+        #     await self.applicant.add_roles(unintroduced_role)
 
         # Update the admin review panel layout to show it's completed
         embed = interaction.message.embeds[0]
@@ -88,6 +88,16 @@ class AdminReviewView(discord.ui.View):
         
         # Send a quick confirmation to the chat
         await interaction.followup.send(f"Approved {self.applicant.mention}!", ephemeral=True)
+
+        try:
+            dm_embed = discord.Embed(
+                title="Welcome to GDGOC NagoyaU! ようこそ！",
+                description=f"Hello {self.applicant.mention},\n\nYour application was approved! Please make sure to head to the #introductions channel and post a quick intro about yourself. We look forward to seeing you around the server!\n\n申請が承認されました！#introductions チャンネルで自己紹介を投稿してください。サーバー内でお会いできるのを楽しみにしています！",
+                color=discord.Color.green()
+            )
+            await self.applicant.send(embed=dm_embed)
+        except discord.Forbidden:
+            pass  # User has DMs closed
 
     @discord.ui.button(label="Deny / 却下", style=discord.ButtonStyle.red, custom_id="verify_deny")
     async def deny_button(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -104,7 +114,7 @@ class VerificationModal(discord.ui.Modal):
             current_dir = Path(__file__).resolve().parent
             welmodal_path = current_dir.parent / "configs" / "welcome_modal.yaml"
 
-            with open(welmodal_path, "r") as f:
+            with open(welmodal_path, "r", encoding="utf-8") as f:
                 config = yaml.safe_load(f)
 
             super().__init__(title=config['data']['title'], custom_id=config['data']['custom_id'])
